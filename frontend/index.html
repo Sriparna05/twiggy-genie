@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Twiggy Genie · AI Food Ordering over MCP</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- Auth Overlay (Incognito-Ready with 1-Click Demo Profiles) -->
+  <div id="auth-screen" class="auth-overlay">
+    <div class="auth-card">
+      <div class="brand-row">
+        <div class="brand-logo">TG</div>
+        <div>
+          <h1>Twiggy Genie</h1>
+          <p class="muted">AI Food Ordering over Remote Streamable HTTP MCP</p>
+        </div>
+      </div>
+
+      <div class="demo-box">
+        <div class="demo-title">One-Click Demo Profiles (Incognito Ready)</div>
+        <div class="demo-grid">
+          <button class="demo-btn" onclick="demoLogin('priya.veg@twiggy.demo')">
+            <strong>Priya · Bengaluru</strong>
+            <span>Veg · No Peanut · ₹400</span>
+          </button>
+          <button class="demo-btn" onclick="demoLogin('aarav.jain@twiggy.demo')">
+            <strong>Aarav · Mumbai</strong>
+            <span>Jain · No Gluten · ₹500</span>
+          </button>
+          <button class="demo-btn" onclick="demoLogin('rohan.nonveg@twiggy.demo')">
+            <strong>Rohan · Chennai</strong>
+            <span>Non-Veg · No Shellfish · ₹600</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="auth-tabs">
+        <button id="tab-login" class="tab active" onclick="switchAuthTab('login')">Sign In</button>
+        <button id="tab-signup" class="tab" onclick="switchAuthTab('signup')">Create Account</button>
+      </div>
+
+      <form id="login-form" onsubmit="handleLogin(event)">
+        <label>Email<input type="email" id="login-email" required placeholder="priya.veg@twiggy.demo" /></label>
+        <label>Password<input type="password" id="login-password" required placeholder="twiggy123" /></label>
+        <button type="submit" class="btn-primary full">Sign In to Genie</button>
+      </form>
+
+      <form id="signup-form" class="hidden" onsubmit="handleSignup(event)">
+        <div class="form-grid">
+          <label>Name<input type="text" id="su-name" required placeholder="Sriparna" /></label>
+          <label>Email<input type="email" id="su-email" required placeholder="you@example.com" /></label>
+          <label>Password<input type="password" id="su-password" required minlength="4" placeholder="min 4 chars" /></label>
+          <label>City
+            <select id="su-city">
+              <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
+              <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
+            </select>
+          </label>
+          <label>Diet
+            <select id="su-diet">
+              <option value="veg">Vegetarian</option>
+              <option value="jain">Jain</option>
+              <option value="eggetarian">Eggetarian</option>
+              <option value="nonveg">Non-Veg</option>
+            </select>
+          </label>
+          <label>Default Budget (₹)<input type="number" id="su-budget" value="500" min="100" /></label>
+        </div>
+        <label>Delivery Address<input type="text" id="su-address" required placeholder="100 Feet Road, Indiranagar" /></label>
+        <label>Allergens (comma separated: peanut, dairy, shellfish, egg, gluten, soy, tree_nut)
+          <input type="text" id="su-allergens" placeholder="peanut, shellfish" />
+        </label>
+        <button type="submit" class="btn-primary full">Create Account &amp; Start</button>
+      </form>
+
+      <div id="auth-error" class="error-banner hidden"></div>
+    </div>
+  </div>
+
+  <!-- Main Workspace -->
+  <div id="app-shell" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-logo small">TG</div>
+        <div>
+          <div class="app-title">Twiggy Genie <span class="pill live">MCP Live</span></div>
+          <div id="user-profile-summary" class="profile-meta"></div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn-ghost" onclick="openModal('profile-modal')">Profile &amp; Guardrails</button>
+        <button class="btn-ghost" onclick="openGroupModal()">Group Order</button>
+        <button class="btn-ghost" onclick="openMcpModal()">MCP Connect</button>
+        <button class="btn-ghost danger" onclick="logout()">Sign Out</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Left: Genie Chat + Suggestions + Voice -->
+      <section class="chat-panel">
+        <div id="suggestions-bar" class="suggestions-bar"></div>
+
+        <div class="quick-prompts">
+          <button class="chip" onclick="sendQuick('order something spicy under 300 that arrives in 30 minutes')">Spicy under ₹300 (30m)</button>
+          <button class="chip" onclick="sendQuick('kuch teekha veg dikhao 300 ke andar')">Hinglish: Teekha Veg</button>
+          <button class="chip" onclick="sendQuick('something nice')">Ambiguous Test</button>
+          <button class="chip" onclick="sendQuick('order 10 paneer biryanis for the office')">High-Value &gt; ₹2,000</button>
+          <button class="chip" onclick="sendQuick('make it two')">Multi-turn: Make it 2</button>
+          <button class="chip" onclick="sendQuick('swap for something less spicy')">Swap Less Spicy</button>
+        </div>
+
+        <div id="chat-messages" class="chat-messages"></div>
+
+        <form id="chat-form" class="chat-composer" onsubmit="handleSendMessage(event)">
+          <button type="button" id="mic-btn" class="icon-btn" title="Voice Ordering (Speech-to-Text)" onclick="toggleVoiceInput()">🎤</button>
+          <button type="button" id="tts-btn" class="icon-btn" title="Toggle Spoken Replies (Text-to-Speech)" onclick="toggleTTS()">🔇</button>
+          <input
+            type="text"
+            id="chat-input"
+            placeholder="Ask Genie in English or Hinglish... (e.g., 'order something spicy under ₹300, no peanuts')"
+            autocomplete="off"
+            required
+          />
+          <button type="submit" id="send-btn" class="btn-primary">Send</button>
+        </form>
+      </section>
+
+      <!-- Right: Live Cart + Live SSE Order Tracker -->
+      <aside class="side-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>Live Cart</h2>
+            <span id="cart-guardrail-badge" class="pill safe">Guardrails Active</span>
+          </div>
+          <div id="cart-content" class="cart-body">
+            <p class="muted">Your cart is empty. Ask Genie to find dishes!</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Live Order Tracker</h2>
+            <span id="sse-status" class="pill">Connecting SSE…</span>
+          </div>
+          <div id="orders-content" class="orders-body">
+            <p class="muted">No orders yet. Confirm a preview in chat to watch live status updates.</p>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Profile Modal -->
+  <div id="profile-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Profile &amp; Safety Guardrails</h3>
+        <button class="close-btn" onclick="closeModal('profile-modal')">×</button>
+      </div>
+      <form onsubmit="handleUpdateProfile(event)">
+        <div class="form-grid">
+          <label>City
+            <select id="pf-city">
+              <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
+              <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
+            </select>
+          </label>
+          <label>Diet
+            <select id="pf-diet">
+              <option value="veg">Vegetarian</option>
+              <option value="jain">Jain</option>
+              <option value="eggetarian">Eggetarian</option>
+              <option value="nonveg">Non-Veg</option>
+            </select>
+          </label>
+          <label>Default Budget (₹)<input type="number" id="pf-budget" min="50" /></label>
+          <label>Address<input type="text" id="pf-address" /></label>
+        </div>
+        <label>Blocked Allergens (comma-separated)
+          <input type="text" id="pf-allergens" placeholder="peanut, shellfish, dairy, egg, gluten, soy, tree_nut" />
+        </label>
+        <button type="submit" class="btn-primary full">Save Profile</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MCP Connect Modal -->
+  <div id="mcp-modal" class="modal hidden">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h3>Connect Any MCP Client (Claude Desktop · Cursor · MCP Inspector)</h3>
+        <button class="close-btn" onclick="closeModal('mcp-modal')">×</button>
+      </div>
+      <p class="muted">Your personal remote Streamable HTTP MCP endpoint and Bearer token:</p>
+      <pre id="mcp-config-box" class="code-box"></pre>
+      <button class="btn-primary" onclick="copyMcpConfig()">Copy Config JSON</button>
+    </div>
+  </div>
+
+  <!-- Group Order Modal (Bonus) -->
+  <div id="group-modal" class="modal hidden">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h3>Group Order (Shared Link)</h3>
+        <button class="close-btn" onclick="closeModal('group-modal')">×</button>
+      </div>
+      <div id="group-body"></div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
