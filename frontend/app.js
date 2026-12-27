@@ -1,14 +1,22 @@
-/* Twiggy Genie Frontend — Streaming SSE Chat, 1-Click Confirmations, Visual Restaurant Explorer, Live Cart, SSE Orders, Voice & Group Orders */
+/* Twiggy Genie Frontend — Editorial Light UI, Receipt Previews, Preference Memory, Weather Switcher, Restaurant Explorer & Group Orders */
 
 let authToken = localStorage.getItem("twiggy_token") || "";
 let currentUser = null;
+let currentPreferences = null;
+let currentWeather = "clear";
+let currentSuggestedPrompt = "";
 let orderStream = null;
 let ttsEnabled = false;
 let recognition = null;
 let isListening = false;
 let exploreTimer = null;
+let groupPickerTimer = null;
 
 const ORDER_STAGES = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
+const STAGE_SHORT = ["Placed", "Accepted", "Cooking", "On way", "Delivered"];
+
+const ICON_VOL_ON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`;
+const ICON_VOL_OFF = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`;
 
 function showToast(msg, type = "info") {
   const t = document.getElementById("toast");
@@ -124,21 +132,43 @@ async function onAuthenticated(token, user) {
   document.getElementById("app-shell").classList.remove("hidden");
 
   renderProfileHeader();
-  await Promise.all([loadSuggestions(), loadCart(), loadOrders(), loadChatHistory()]);
+  await Promise.all([refreshProfilePrefs(), loadSuggestions(), loadCart(), loadOrders(), loadChatHistory()]);
   connectOrderSSE();
 
   const params = new URLSearchParams(window.location.search);
   if (params.get("group")) openGroupModal(params.get("group"));
 }
 
+async function refreshProfilePrefs() {
+  try {
+    const data = await api("/api/profile");
+    currentUser = data.user;
+    currentPreferences = data.preferences;
+    renderProfileHeader();
+    renderUsualChip();
+  } catch (_) {}
+}
+
+function renderUsualChip() {
+  const row = document.getElementById("quick-prompts");
+  const existing = document.getElementById("usual-chip-btn");
+  if (existing) existing.remove();
+  if (currentPreferences?.has_history && currentPreferences.usual_restaurant) {
+    const btn = document.createElement("button");
+    btn.id = "usual-chip-btn";
+    btn.className = "prompt-pill usual";
+    btn.textContent = `Order usual from ${currentPreferences.usual_restaurant}`;
+    btn.onclick = () => sendQuick("order my usual");
+    row.prepend(btn);
+  }
+}
+
 function renderProfileHeader() {
-  const allergens = (currentUser.allergens || []).length ? currentUser.allergens.join(", ") : "none";
-  document.getElementById("user-profile-badges").innerHTML = `
-    <span class="profile-badge">📍 ${escapeHtml(currentUser.city)}</span>
-    <span class="profile-badge safe">🛡️ ${escapeHtml(currentUser.diet.toUpperCase())}</span>
-    <span class="profile-badge warn">🚫 ${escapeHtml(allergens)}</span>
-    <span class="profile-badge">₹${currentUser.default_budget} budget</span>
-  `;
+  const allergens = (currentUser.allergens || []).length
+    ? `No ${currentUser.allergens.join(", ")}`
+    : "No allergen blocks";
+  document.getElementById("user-profile-summary").textContent =
+    `${currentUser.city} · ${currentUser.diet.toUpperCase()} · ${allergens} · ₹${currentUser.default_budget} budget`;
 
   document.getElementById("pf-city").value = currentUser.city;
   document.getElementById("pf-diet").value = currentUser.diet;
@@ -165,25 +195,36 @@ async function handleUpdateProfile(e) {
   renderProfileHeader();
   loadSuggestions();
   closeModal("profile-modal");
-  showToast("Profile & safety guardrails updated!", "success");
+  showToast("Profile and safety rules saved", "success");
+}
+
+/* Weather & Time-of-Day Context */
+function setWeather(weather, btnEl) {
+  currentWeather = weather;
+  document.querySelectorAll(".w-btn").forEach(b => b.classList.remove("active"));
+  if (btnEl) btnEl.classList.add("active");
+  loadSuggestions();
 }
 
 async function loadSuggestions() {
   try {
-    const data = await api("/api/suggestions");
-    const bar = document.getElementById("suggestions-bar");
+    const data = await api(`/api/suggestions?weather=${encodeURIComponent(currentWeather)}`);
     const pick = data.picks?.[0];
-    bar.innerHTML = `
-      <div><strong>✨ ${escapeHtml(data.slot)}</strong> · ${pick ? `Try <em>${escapeHtml(pick.dish_name)}</em> from ${escapeHtml(pick.restaurant_name)} (₹${pick.price}, ~${pick.eta}m)` : escapeHtml(data.suggested_prompt)}</div>
-      <button class="chip" onclick="sendQuick('${escapeAttr(data.suggested_prompt)}')">Order This</button>
-    `;
-  } catch (_) { }
+    currentSuggestedPrompt = data.suggested_prompt;
+    document.getElementById("suggestions-text").innerHTML = pick
+      ? `<strong>${escapeHtml(data.slot)}</strong> · Try <strong>${escapeHtml(pick.dish_name)}</strong> from ${escapeHtml(pick.restaurant_name)} (₹${pick.price}, ~${pick.eta} min)`
+      : `<strong>${escapeHtml(data.slot)}</strong> · ${escapeHtml(data.suggested_prompt)}`;
+  } catch (_) {}
 }
 
-/* --- Visual Restaurant & Menu Explorer --- */
+function orderCurrentSuggestion() {
+  if (currentSuggestedPrompt) sendQuick(currentSuggestedPrompt);
+}
+
+/* Visual Restaurant & Menu Explorer */
 function debouncedExplore() {
   clearTimeout(exploreTimer);
-  exploreTimer = setTimeout(loadExploreRestaurants, 250);
+  exploreTimer = setTimeout(loadExploreRestaurants, 220);
 }
 
 async function loadExploreRestaurants() {
@@ -199,25 +240,25 @@ async function loadExploreRestaurants() {
   try {
     const data = await api(`/api/restaurants?${params.toString()}`);
     if (!data.restaurants.length) {
-      container.innerHTML = `<p class="muted">No matching restaurants found in ${escapeHtml(currentUser.city)}. Try clearing filters.</p>`;
+      container.innerHTML = `<p class="muted">No matching restaurants in ${escapeHtml(currentUser.city)}. Try clearing filters.</p>`;
       return;
     }
     container.innerHTML = `<div class="rest-grid">` + data.restaurants.map(r => `
       <div class="rest-card" onclick="openRestaurantMenu('${r.id}')">
         <div class="rest-top">
           <div class="rest-name">${escapeHtml(r.name)}</div>
-          <span class="rating-tag">★ ${r.rating}</span>
+          <span class="rating-pill">${r.rating} ★</span>
         </div>
-        <div class="muted">${escapeHtml(r.cuisine)} · ~${r.estimated_eta_minutes} mins · ${r.distance_km} km</div>
+        <div class="muted">${escapeHtml(r.cuisine)} · ~${r.estimated_eta_minutes} min · ${r.distance_km} km</div>
         <div class="muted" style="font-size:0.8rem;">${escapeHtml(r.description)}</div>
-        <div style="margin-top:auto;display:flex;gap:0.4rem;flex-wrap:wrap;">
-          <span class="pill ${r.is_open ? "safe" : "danger"}">${r.is_open ? "Open" : "Closed"}</span>
-          ${r.injection_sanitized ? `<span class="pill warn">🛡️ Injection Sanitized</span>` : ""}
+        <div style="margin-top:auto;padding-top:0.35rem;display:flex;gap:0.4rem;flex-wrap:wrap;">
+          <span class="tag ${r.is_open ? "safe" : "danger"}">${r.is_open ? "Open" : "Closed"}</span>
+          ${r.injection_sanitized ? `<span class="tag warn">Injection sanitized</span>` : ""}
         </div>
       </div>
     `).join("") + `</div>`;
   } catch (err) {
-    container.innerHTML = `<p class="muted">Failed to load restaurants: ${escapeHtml(err.message)}</p>`;
+    container.innerHTML = `<p class="muted">Could not load restaurants: ${escapeHtml(err.message)}</p>`;
   }
 }
 
@@ -228,22 +269,25 @@ async function openRestaurantMenu(restaurantId) {
     const data = await api(`/api/restaurants/${restaurantId}/menu`);
     const r = data.restaurant;
     const rows = data.dishes.map(d => {
-      const vegIcon = d.veg_type === "veg" ? "🟢" : (d.veg_type === "egg" ? "🟡" : "🔴");
-      const spice = d.spice_level > 0 ? "🌶️".repeat(Math.min(3, Math.ceil(d.spice_level / 2))) : "Mild";
+      const fssaiClass = d.veg_type === "veg" ? "veg" : (d.veg_type === "egg" ? "egg" : "nonveg");
       const safeTag = d.safe_for_user
-        ? `<span class="pill safe">Safe for you</span>`
-        : `<span class="pill danger">Blocked: ${escapeHtml(d.allergen_conflicts.length ? d.allergen_conflicts.join(", ") : d.diet_note || "Closed")}</span>`;
+        ? `<span class="tag safe">Safe</span>`
+        : `<span class="tag danger">Blocked: ${escapeHtml(d.allergen_conflicts.length ? d.allergen_conflicts.join(", ") : d.diet_note || "Closed")}</span>`;
       return `
         <div class="dish-row ${d.safe_for_user ? "" : "unsafe"}">
           <div>
-            <div>${vegIcon} <strong>${escapeHtml(d.name)}</strong> ${d.jain_friendly ? `<span class="pill safe">Jain</span>` : ""}</div>
+            <div class="dish-title">
+              <span class="fssai ${fssaiClass}"></span>
+              <strong>${escapeHtml(d.name)}</strong>
+              ${d.jain_friendly ? `<span class="tag safe">Jain</span>` : ""}
+            </div>
             <div class="dish-meta">
-              <span>₹${d.price}</span> · <span>★ ${d.rating}</span> · <span>${spice} (${d.spice_level}/5)</span> · <span>~${d.delivery_eta_minutes}m</span>
+              <span>₹${d.price}</span> · <span>${d.rating} ★</span> · <span>Spice ${d.spice_level}/5</span> · <span>~${d.delivery_eta_minutes} min</span>
               ${safeTag}
             </div>
           </div>
-          <button class="${d.safe_for_user ? "btn-primary" : "btn-ghost danger"}" onclick="addDishFromMenu('${d.id}', '${escapeAttr(d.name)}')">
-            ${d.safe_for_user ? "+ Add" : "Test Guardrail"}
+          <button class="${d.safe_for_user ? "btn-primary" : "btn-outline danger"}" onclick="addDishFromMenu('${d.id}', '${escapeAttr(d.name)}')">
+            ${d.safe_for_user ? "Add" : "Test block"}
           </button>
         </div>
       `;
@@ -251,11 +295,9 @@ async function openRestaurantMenu(restaurantId) {
 
     container.innerHTML = `
       <div class="menu-header">
-        <div>
-          <button class="btn-ghost" onclick="loadExploreRestaurants()">← Back to Restaurants</button>
-          <h3 style="margin:0.5rem 0 0.15rem;">${escapeHtml(r.name)} <span class="rating-tag">★ ${r.rating}</span></h3>
-          <div class="muted">${escapeHtml(r.cuisine)} · ${escapeHtml(r.city)} · ${escapeHtml(r.description)}</div>
-        </div>
+        <button class="btn-outline" onclick="loadExploreRestaurants()">← All restaurants</button>
+        <h3 style="margin:0.65rem 0 0.15rem;">${escapeHtml(r.name)} <span class="rating-pill">${r.rating} ★</span></h3>
+        <div class="muted">${escapeHtml(r.cuisine)} · ${escapeHtml(r.city)} · ${escapeHtml(r.description)}</div>
       </div>
       ${rows}
     `;
@@ -271,20 +313,20 @@ async function addDishFromMenu(dishId, dishName) {
       body: JSON.stringify({ dish_id: dishId, quantity: 1 }),
     });
     renderCart(cart);
-    showToast(`Added ${dishName} to your cart!`, "success");
+    showToast(`Added ${dishName} to cart`, "success");
   } catch (err) {
-    showToast(`🛡️ Guardrail Blocked: ${err.message}`, "error");
+    showToast(`Guardrail blocked: ${err.message}`, "error");
   }
 }
 
-/* --- Genie Chat --- */
+/* Genie Chat */
 async function loadChatHistory() {
   const container = document.getElementById("chat-messages");
   container.innerHTML = "";
   const data = await api("/api/chat/history");
   if (!data.messages.length) {
     appendAssistantBubble(
-      `Hi ${currentUser.name.split(" ")[0]}! I'm **Twiggy Genie**. Tell me what you're craving in English or Hinglish — I automatically protect your **${currentUser.diet}** diet and block **${(currentUser.allergens || []).join(", ") || "no"}** allergens in code.`,
+      `Hi ${currentUser.name.split(" ")[0]} — tell me what you feel like eating in English or Hinglish. Your **${currentUser.diet}** preference and **${(currentUser.allergens || []).join(", ") || "no"}** allergen blocks are enforced automatically before anything enters your cart.`,
       []
     );
     return;
@@ -306,7 +348,7 @@ function appendUserBubble(text) {
 
 function renderTraceGroupHtml(traces) {
   if (!traces || !traces.length) return "";
-  const totalMs = traces.reduce((s, t) => s + (t.latency_ms || 0), 0).toFixed(1);
+  const totalMs = traces.reduce((s, t) => s + (t.latency_ms || 0), 0).toFixed(0);
   const items = traces.map(t => `
     <details class="trace-item">
       <summary>
@@ -319,11 +361,38 @@ function renderTraceGroupHtml(traces) {
   return `
     <details class="trace-group">
       <summary>
-        <span>🔧 Used ${traces.length} MCP tool${traces.length > 1 ? "s" : ""} (${traces.map(t => t.tool).join(" → ")})</span>
-        <span>${totalMs}ms ▾</span>
+        <span>MCP trace · ${traces.length} call${traces.length > 1 ? "s" : ""} (${traces.map(t => t.tool).join(" → ")})</span>
+        <span>${totalMs} ms</span>
       </summary>
       <div class="trace-list">${items}</div>
     </details>
+  `;
+}
+
+function renderReceiptCardHtml(preview) {
+  if (!preview || !preview.cart || preview.cart.empty) return "";
+  const cart = preview.cart;
+  const items = cart.items.map(it => `
+    <div class="receipt-item">
+      <span>${it.quantity} × ${escapeHtml(it.name)} <span class="muted">(spice ${it.spice_level}/5)</span></span>
+      <span>₹${it.line_total_inr}</span>
+    </div>
+  `).join("");
+  return `
+    <div class="receipt-card">
+      <div class="receipt-head">
+        <strong>${escapeHtml(cart.restaurant.name)}</strong>
+        <span class="muted">~${cart.estimated_eta_minutes} min · ${escapeHtml(cart.restaurant.city)}</span>
+      </div>
+      ${items}
+      <div class="receipt-item muted"><span>Delivery fee</span><span>₹${cart.delivery_fee_inr}</span></div>
+      <div class="receipt-total"><span>Total</span><span>₹${cart.total_inr}</span></div>
+      <div class="receipt-meta">
+        <span>Deliver to: ${escapeHtml(cart.delivery_address)}</span>
+        <span>Confirmation ID: <code>${escapeHtml(preview.confirmation_id)}</code></span>
+        ${preview.budget_warning ? `<span style="color:var(--warn);font-weight:500;">${escapeHtml(preview.budget_warning)}</span>` : ""}
+      </div>
+    </div>
   `;
 }
 
@@ -333,19 +402,19 @@ function buildInlineActionsHtml(text) {
     return `
       <div class="msg-actions">
         <button class="action-btn ${isHighVal ? "warn" : "confirm"}" onclick="sendQuick('yes')">
-          ${isHighVal ? "⚠️ Review High-Value (>₹2,000)" : "✅ Yes, Place Order"}
+          ${isHighVal ? "Review high-value order (>₹2,000)" : "Place order"}
         </button>
-        <button class="action-btn" onclick="sendQuick('make it two')">➕ Make it 2</button>
-        <button class="action-btn" onclick="sendQuick('swap for something less spicy')">🌶️ Swap Less Spicy</button>
-        <button class="action-btn" onclick="sendQuick('no')">✖ Cancel</button>
+        <button class="action-btn" onclick="sendQuick('make it two')">Make it 2</button>
+        <button class="action-btn" onclick="sendQuick('swap for something less spicy')">Swap milder</button>
+        <button class="action-btn" onclick="sendQuick('no')">Cancel</button>
       </div>
     `;
   }
   if (text.includes("over ₹2,000") && text.includes("yes, confirm")) {
     return `
       <div class="msg-actions">
-        <button class="action-btn confirm" onclick="sendQuick('yes, confirm')">✅ Confirm &amp; Place High-Value Order</button>
-        <button class="action-btn" onclick="sendQuick('no')">✖ Cancel</button>
+        <button class="action-btn confirm" onclick="sendQuick('yes, confirm')">Confirm &amp; place high-value order</button>
+        <button class="action-btn" onclick="sendQuick('no')">Cancel</button>
       </div>
     `;
   }
@@ -360,10 +429,14 @@ function formatMarkdownLite(text) {
     .replace(/\n/g, "<br/>");
 }
 
-function appendAssistantBubble(text, traces = []) {
+function appendAssistantBubble(text, traces = [], preview = null) {
   const el = document.createElement("div");
   el.className = "msg assistant";
-  el.innerHTML = renderTraceGroupHtml(traces) + `<div class="reply-text">${formatMarkdownLite(text)}</div>` + buildInlineActionsHtml(text);
+  el.innerHTML =
+    renderTraceGroupHtml(traces) +
+    `<div class="reply-text">${formatMarkdownLite(text)}</div>` +
+    renderReceiptCardHtml(preview) +
+    buildInlineActionsHtml(text);
   const box = document.getElementById("chat-messages");
   box.appendChild(el);
   box.scrollTop = box.scrollHeight;
@@ -396,14 +469,16 @@ async function handleSendMessage(e) {
 
 async function sendChatMessage(text) {
   appendUserBubble(text);
-  const bubble = appendAssistantBubble("Thinking…", []);
+  const bubble = appendAssistantBubble("Checking safe options…", []);
   const traceWrap = document.createElement("div");
   const textWrap = document.createElement("div");
   textWrap.className = "reply-text";
+  const cardWrap = document.createElement("div");
   const actionsWrap = document.createElement("div");
   bubble.innerHTML = "";
   bubble.appendChild(traceWrap);
   bubble.appendChild(textWrap);
+  bubble.appendChild(cardWrap);
   bubble.appendChild(actionsWrap);
 
   const sendBtn = document.getElementById("send-btn");
@@ -417,7 +492,7 @@ async function sendChatMessage(text) {
         "Content-Type": "application/json",
         "Authorization": `Bearer ${authToken}`,
       },
-      body: JSON.stringify({ message: text }),
+      body: JSON.stringify({ message: text, weather: currentWeather }),
     });
 
     const reader = res.body.getReader();
@@ -450,11 +525,15 @@ async function sendChatMessage(text) {
           fullText += payload.text;
           textWrap.innerHTML = formatMarkdownLite(fullText);
         } else if (evType === "done") {
+          if (payload.preview) {
+            cardWrap.innerHTML = renderReceiptCardHtml(payload.preview);
+          }
           actionsWrap.innerHTML = buildInlineActionsHtml(payload.reply || fullText);
           renderCart(payload.cart);
           if (payload.order) {
             loadOrders();
-            showToast(`Order ${payload.order.order_id} placed! Watching live updates.`, "success");
+            refreshProfilePrefs();
+            showToast(`Order ${payload.order.order_id} placed`, "success");
           }
           if (ttsEnabled && payload.reply) speakText(payload.reply);
         }
@@ -480,18 +559,18 @@ function renderCart(cart) {
   const badge = document.getElementById("cart-guardrail-badge");
 
   if (!cart || cart.empty) {
-    el.innerHTML = `<p class="muted">Your cart is empty. Ask Genie or browse restaurants to add dishes!</p>`;
-    badge.className = "pill safe";
-    badge.textContent = "Guardrails Active";
+    el.innerHTML = `<p class="muted">Your cart is empty. Ask Genie for recommendations or browse restaurants.</p>`;
+    badge.className = "tag safe";
+    badge.textContent = "Guardrails on";
     return;
   }
 
   if (cart.requires_high_value_reconfirm) {
-    badge.className = "pill warn";
-    badge.textContent = "> ₹2,000 Double-Confirm";
+    badge.className = "tag warn";
+    badge.textContent = "> ₹2,000 re-confirm";
   } else {
-    badge.className = "pill safe";
-    badge.textContent = "Diet & Allergen Safe";
+    badge.className = "tag safe";
+    badge.textContent = "Diet & allergen safe";
   }
 
   const itemsHtml = cart.items.map(it => `
@@ -512,13 +591,13 @@ function renderCart(cart) {
     <div class="muted"><strong>${escapeHtml(cart.restaurant.name)}</strong> · ${escapeHtml(cart.restaurant.city)}</div>
     ${itemsHtml}
     <div class="cart-totals">
-      <div>Subtotal: ₹${cart.subtotal_inr} · Delivery: ₹${cart.delivery_fee_inr}</div>
-      <div>Estimated ETA: ~${cart.estimated_eta_minutes} mins</div>
-      <div class="grand">Total: ₹${cart.total_inr}</div>
+      <div>Subtotal ₹${cart.subtotal_inr} · Delivery ₹${cart.delivery_fee_inr}</div>
+      <div>Estimated delivery ~${cart.estimated_eta_minutes} min</div>
+      <div class="grand">Total ₹${cart.total_inr}</div>
     </div>
     <div class="cart-actions">
-      <button class="btn-primary" onclick="sendQuick('show cart')">Preview &amp; Confirm</button>
-      <button class="btn-ghost danger" onclick="clearCart()">Clear</button>
+      <button class="btn-primary" onclick="sendQuick('show cart')">Preview &amp; confirm</button>
+      <button class="btn-outline danger" onclick="clearCart()">Clear</button>
     </div>
   `;
 }
@@ -537,12 +616,12 @@ async function clearCart() {
   showToast("Cart cleared");
 }
 
-/* Live Orders + SSE Push (G3) */
+/* Live Orders + SSE */
 async function loadOrders() {
   const data = await api("/api/orders");
   const el = document.getElementById("orders-content");
   if (!data.orders.length) {
-    el.innerHTML = `<p class="muted">No orders yet. Confirm a preview in chat to watch live status updates.</p>`;
+    el.innerHTML = `<p class="muted">No active orders yet. Confirm a preview to watch live status updates.</p>`;
     return;
   }
   el.innerHTML = data.orders.slice(0, 4).map(o => {
@@ -552,16 +631,18 @@ async function loadOrders() {
       const cls = cancelled ? "cancelled" : (i <= idx ? "done" : "");
       return `<div class="step-bar ${cls}" title="${st}"></div>`;
     }).join("");
+    const labels = STAGE_SHORT.map((lbl, i) => `<span class="${!cancelled && i === idx ? "active" : ""}">${lbl}</span>`).join("");
     const canCancel = !cancelled && idx < 3;
     return `
       <div class="order-card">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <strong>${escapeHtml(o.order_id)}</strong>
-          <span class="pill ${cancelled ? "warn" : "safe"}">${escapeHtml(o.status)}</span>
+          <span class="tag ${cancelled ? "danger" : "safe"}">${escapeHtml(o.status.replace(/_/g, " "))}</span>
         </div>
-        <div class="muted">${escapeHtml(o.restaurant_name)} · ₹${o.total_inr} · ETA ${o.eta_minutes}m</div>
+        <div class="muted">${escapeHtml(o.restaurant_name)} · ₹${o.total_inr} · ~${o.eta_minutes} min</div>
         <div class="order-steps">${bars}</div>
-        ${canCancel ? `<button class="btn-ghost danger" style="font-size:0.76rem;padding:0.25rem 0.55rem;" onclick="cancelOrder('${o.order_id}')">Cancel Order</button>` : ""}
+        <div class="step-labels">${labels}</div>
+        ${canCancel ? `<button class="btn-outline danger" style="font-size:0.75rem;padding:0.24rem 0.55rem;" onclick="cancelOrder('${o.order_id}')">Cancel order</button>` : ""}
       </div>
     `;
   }).join("");
@@ -578,25 +659,25 @@ function connectOrderSSE() {
   const badge = document.getElementById("sse-status");
   orderStream = new EventSource(`/api/stream/orders?token=${encodeURIComponent(authToken)}`);
   orderStream.addEventListener("connected", () => {
-    badge.className = "pill safe";
-    badge.textContent = "SSE Live";
+    badge.className = "tag safe";
+    badge.textContent = "Live";
   });
   orderStream.addEventListener("order_status", (ev) => {
     const data = JSON.parse(ev.data);
-    appendSystemEvent(`🛵 <strong>${escapeHtml(data.order_id)}</strong> (${escapeHtml(data.restaurant_name)}): <strong>${escapeHtml(data.status)}</strong> — ${escapeHtml(data.note)}`);
+    appendSystemEvent(`Order ${escapeHtml(data.order_id)} (${escapeHtml(data.restaurant_name)}): ${escapeHtml(data.status.replace(/_/g, " "))} — ${escapeHtml(data.note)}`);
     loadOrders();
   });
   orderStream.onerror = () => {
-    badge.className = "pill warn";
+    badge.className = "tag warn";
     badge.textContent = "Reconnecting";
   };
 }
 
-/* Voice Ordering (Bonus) */
+/* Voice I/O */
 function toggleVoiceInput() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
-    showToast("Voice input works in Chrome or Edge.", "error");
+    showToast("Voice input requires Chrome or Edge", "error");
     return;
   }
   const btn = document.getElementById("mic-btn");
@@ -618,14 +699,14 @@ function toggleVoiceInput() {
 function toggleTTS() {
   ttsEnabled = !ttsEnabled;
   const btn = document.getElementById("tts-btn");
-  btn.textContent = ttsEnabled ? "🔊" : "🔇";
+  btn.innerHTML = ttsEnabled ? ICON_VOL_ON : ICON_VOL_OFF;
   btn.classList.toggle("active", ttsEnabled);
-  showToast(ttsEnabled ? "Spoken replies ON" : "Spoken replies OFF");
+  showToast(ttsEnabled ? "Spoken replies on" : "Spoken replies off");
 }
 
 function speakText(text) {
   if (!("speechSynthesis" in window)) return;
-  const clean = text.replace(/[*`#⚠️🛡️]/g, "").slice(0, 260);
+  const clean = text.replace(/[*`#]/g, "").slice(0, 260);
   window.speechSynthesis.cancel();
   window.speechSynthesis.speak(new SpeechSynthesisUtterance(clean));
 }
@@ -647,18 +728,18 @@ function openMcpModal() {
 
 function copyMcpConfig() {
   navigator.clipboard.writeText(document.getElementById("mcp-config-box").textContent);
-  showToast("MCP config copied to clipboard!", "success");
+  showToast("MCP configuration copied", "success");
 }
 
-/* Group Orders Modal (Bonus) */
+/* Group Orders Modal with Searchable Dish Picker + Import to My Cart */
 async function openGroupModal(existingCode = null) {
   openModal("group-modal");
   const body = document.getElementById("group-body");
   if (!existingCode) {
     body.innerHTML = `
-      <p class="muted">Create a shared Group Order link so friends can add their dishes to one cart.</p>
-      <label>Group Order Title<input id="gc-title" value="Team Lunch Order" /></label>
-      <button class="btn-primary" onclick="createGroupCart()">Create Shareable Group Link</button>
+      <p class="muted">Create a shared order link so teammates or friends can add dishes to one combined cart.</p>
+      <label>Group order title<input id="gc-title" value="Team Lunch Order" /></label>
+      <button class="btn-primary" onclick="createGroupCart()">Create shareable link</button>
     `;
     return;
   }
@@ -672,20 +753,44 @@ async function createGroupCart() {
 }
 
 async function renderGroupCart(code) {
-  const gc = await api(`/api/group-carts/${code}`);
+  const [gc, dishData] = await Promise.all([
+    api(`/api/group-carts/${code}`),
+    api(`/api/group-carts/${code}/dishes`),
+  ]);
   const link = `${window.location.origin}/?group=${gc.code}`;
-  const items = gc.items.map(i => `<li><strong>${escapeHtml(i.participant_name)}</strong>: ${i.quantity}× ${escapeHtml(i.dish_name)} (₹${i.line_total_inr})</li>`).join("");
+  const items = gc.items.map(i => `<li><strong>${escapeHtml(i.participant_name)}</strong> — ${i.quantity} × ${escapeHtml(i.dish_name)} (${escapeHtml(i.restaurant_name)}, ₹${i.line_total_inr})</li>`).join("");
+  const options = dishData.dishes.map(d => `<option value="${d.dish_id}">${escapeHtml(d.dish_name)} · ${escapeHtml(d.restaurant_name)} (₹${d.price})</option>`).join("");
+
   document.getElementById("group-body").innerHTML = `
-    <p><strong>${escapeHtml(gc.title)}</strong> · Code: <code>${gc.code}</code></p>
-    <p class="muted">Share link: <a href="${link}" style="color:var(--accent);">${link}</a></p>
-    <ul>${items || "<li class='muted'>No items added yet.</li>"}</ul>
-    <p><strong>Group Subtotal: ₹${gc.subtotal_inr}</strong></p>
-    <div class="form-grid">
-      <label>Your Name<input id="g-name" placeholder="Friend's name" /></label>
-      <label>Dish ID (e.g. D0001)<input id="g-dish" placeholder="D0001" /></label>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+      <strong>${escapeHtml(gc.title)}</strong>
+      <span class="tag">Code: ${gc.code}</span>
     </div>
-    <button class="btn-primary" onclick="addGroupItem('${gc.code}')">Add Dish to Group Order</button>
+    <p class="muted">Share link: <a href="${link}" style="color:var(--accent);">${link}</a></p>
+    <ul class="group-list">${items || "<li class='muted'>No dishes added yet.</li>"}</ul>
+    <p style="font-weight:700;margin:0.6rem 0;">Group subtotal: ₹${gc.subtotal_inr}</p>
+    <div class="form-grid">
+      <label>Participant name<input id="g-name" placeholder="e.g. Ananya" /></label>
+      <label>Filter dishes<input id="g-filter" placeholder="Search biryani, dosa…" oninput="filterGroupDishes('${gc.code}')" /></label>
+    </div>
+    <label>Choose dish<select id="g-dish">${options}</select></label>
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.5rem;">
+      <button class="btn-primary" onclick="addGroupItem('${gc.code}')">Add dish</button>
+      ${gc.items.length ? `<button class="btn-outline" onclick="importGroupToCart('${gc.code}')">Import to my cart &amp; preview</button>` : ""}
+    </div>
   `;
+}
+
+function filterGroupDishes(code) {
+  clearTimeout(groupPickerTimer);
+  groupPickerTimer = setTimeout(async () => {
+    const q = document.getElementById("g-filter")?.value || "";
+    const dishData = await api(`/api/group-carts/${code}/dishes?query=${encodeURIComponent(q)}`);
+    const sel = document.getElementById("g-dish");
+    if (sel) {
+      sel.innerHTML = dishData.dishes.map(d => `<option value="${d.dish_id}">${escapeHtml(d.dish_name)} · ${escapeHtml(d.restaurant_name)} (₹${d.price})</option>`).join("");
+    }
+  }, 200);
 }
 
 async function addGroupItem(code) {
@@ -693,13 +798,28 @@ async function addGroupItem(code) {
     await api(`/api/group-carts/${code}/items`, {
       method: "POST",
       body: JSON.stringify({
-        participant_name: document.getElementById("g-name").value || "Friend",
-        dish_id: document.getElementById("g-dish").value.trim(),
+        participant_name: document.getElementById("g-name").value || currentUser.name.split(" ")[0],
+        dish_id: document.getElementById("g-dish").value,
         quantity: 1,
       }),
     });
     await renderGroupCart(code);
-    showToast("Added to group order!", "success");
+    showToast("Added to group order", "success");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function importGroupToCart(code) {
+  try {
+    const res = await api(`/api/group-carts/${code}/import`, { method: "POST" });
+    renderCart(res.cart);
+    closeModal("group-modal");
+    const msg = res.skipped.length
+      ? `Imported ${res.imported_count} item(s); skipped ${res.skipped.length} blocked by guardrails`
+      : `Imported ${res.imported_count} group item(s) to your cart`;
+    showToast(msg, res.skipped.length ? "info" : "success");
+    if (res.imported_count > 0) sendQuick("show cart");
   } catch (err) {
     showToast(err.message, "error");
   }
@@ -710,7 +830,7 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
 function escapeHtml(str) { return String(str || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 function escapeAttr(str) { return String(str || "").replace(/'/g, "\\'"); }
 
-/* Auto-restore session if token exists */
+/* Auto-restore session */
 (async function init() {
   if (!authToken) return;
   try {

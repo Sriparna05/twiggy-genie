@@ -1,74 +1,69 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Twiggy Genie · AI Food Ordering over MCP</title>
+  <title>Twiggy Genie — Food Ordering over MCP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
-
 <body>
-  <!-- Toast notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <!-- Auth Overlay (Incognito-Ready with 1-Click Demo Profiles) -->
+  <!-- Sign-in / Onboarding Screen -->
   <div id="auth-screen" class="auth-overlay">
     <div class="auth-card">
       <div class="brand-row">
-        <div class="brand-logo">TG</div>
+        <div class="brand-mark">T</div>
         <div>
-          <h1>Twiggy Genie</h1>
-          <p class="muted">Order food naturally over AI &amp; MCP — with automatic diet &amp; allergy safety</p>
+          <h1>Twiggy <span class="brand-accent">Genie</span></h1>
+          <p class="muted">Natural-language food ordering backed by remote MCP and code-level allergy safety.</p>
         </div>
       </div>
 
       <div class="demo-box">
-        <div class="demo-title">Try Instantly with a Demo Profile</div>
+        <div class="section-kicker">Quick Demo Accounts</div>
         <div class="demo-grid">
           <button class="demo-btn" onclick="demoLogin('priya.veg@twiggy.demo')">
-            <strong>Priya · Bengaluru</strong>
-            <span>🟢 Veg · No Peanut · ₹400</span>
+            <div class="demo-top"><span class="fssai veg"></span><strong>Priya · Bengaluru</strong></div>
+            <span>Veg · No peanut · ₹400</span>
           </button>
           <button class="demo-btn" onclick="demoLogin('aarav.jain@twiggy.demo')">
-            <strong>Aarav · Mumbai</strong>
-            <span>🌿 Jain · No Gluten · ₹500</span>
+            <div class="demo-top"><span class="fssai veg"></span><strong>Aarav · Mumbai</strong></div>
+            <span>Jain · No gluten · ₹500</span>
           </button>
           <button class="demo-btn" onclick="demoLogin('rohan.nonveg@twiggy.demo')">
-            <strong>Rohan · Chennai</strong>
-            <span>🍗 Non-Veg · No Shellfish · ₹600</span>
+            <div class="demo-top"><span class="fssai nonveg"></span><strong>Rohan · Chennai</strong></div>
+            <span>Non-veg · No shellfish · ₹600</span>
           </button>
         </div>
       </div>
 
       <div class="auth-tabs">
-        <button id="tab-login" class="tab active" onclick="switchAuthTab('login')">Sign In</button>
-        <button id="tab-signup" class="tab" onclick="switchAuthTab('signup')">Create Account</button>
+        <button id="tab-login" class="tab active" onclick="switchAuthTab('login')">Sign in</button>
+        <button id="tab-signup" class="tab" onclick="switchAuthTab('signup')">Create account</button>
       </div>
 
       <form id="login-form" onsubmit="handleLogin(event)">
-        <label>Email<input type="email" id="login-email" required placeholder="priya.veg@twiggy.demo" /></label>
+        <label>Email address<input type="email" id="login-email" required placeholder="priya.veg@twiggy.demo" /></label>
         <label>Password<input type="password" id="login-password" required placeholder="twiggy123" /></label>
-        <button type="submit" class="btn-primary full">Sign In to Twiggy Genie</button>
+        <button type="submit" class="btn-primary full">Continue to Genie</button>
       </form>
 
       <form id="signup-form" class="hidden" onsubmit="handleSignup(event)">
         <div class="form-grid">
-          <label>Name<input type="text" id="su-name" required placeholder="Sriparna" /></label>
+          <label>Full name<input type="text" id="su-name" required placeholder="Sriparna" /></label>
           <label>Email<input type="email" id="su-email" required placeholder="you@example.com" /></label>
-          <label>Password<input type="password" id="su-password" required minlength="4"
-              placeholder="min 4 chars" /></label>
+          <label>Password<input type="password" id="su-password" required minlength="4" placeholder="At least 4 characters" /></label>
           <label>City
             <select id="su-city">
-              <option>Bengaluru</option>
-              <option>Mumbai</option>
-              <option>Delhi</option>
-              <option>Hyderabad</option>
-              <option>Chennai</option>
-              <option>Pune</option>
+              <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
+              <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
             </select>
           </label>
-          <label>Diet
+          <label>Diet preference
             <select id="su-diet">
               <option value="veg">Vegetarian</option>
               <option value="jain">Jain</option>
@@ -76,14 +71,13 @@
               <option value="nonveg">Non-Veg</option>
             </select>
           </label>
-          <label>Default Budget (₹)<input type="number" id="su-budget" value="500" min="100" /></label>
+          <label>Default budget (₹)<input type="number" id="su-budget" value="500" min="100" /></label>
         </div>
-        <label>Delivery Address<input type="text" id="su-address" required
-            placeholder="100 Feet Road, Indiranagar" /></label>
-        <label>Allergens to block (comma separated: peanut, dairy, shellfish, egg, gluten, soy, tree_nut)
+        <label>Delivery address<input type="text" id="su-address" required placeholder="100 Feet Road, Indiranagar" /></label>
+        <label>Allergens to block (peanut, dairy, shellfish, egg, gluten, soy, tree_nut)
           <input type="text" id="su-allergens" placeholder="peanut, shellfish" />
         </label>
-        <button type="submit" class="btn-primary full">Create Account &amp; Start Ordering</button>
+        <button type="submit" class="btn-primary full">Create account</button>
       </form>
 
       <div id="auth-error" class="error-banner hidden"></div>
@@ -94,69 +88,82 @@
   <div id="app-shell" class="app-shell hidden">
     <header class="topbar">
       <div class="topbar-left">
-        <div class="brand-logo small">TG</div>
+        <div class="brand-mark small">T</div>
         <div>
           <div class="app-title">
-            Twiggy Genie
-            <span class="pill live">MCP Live</span>
+            Twiggy <span class="brand-accent">Genie</span>
+            <span class="status-dot" title="Remote MCP server connected"></span>
           </div>
-          <div id="user-profile-badges" class="profile-badges"></div>
+          <div id="user-profile-summary" class="profile-summary"></div>
         </div>
       </div>
 
-      <div class="view-switcher">
-        <button id="nav-chat" class="nav-pill active" onclick="switchMainView('chat')">✨ Genie Chat</button>
-        <button id="nav-explore" class="nav-pill" onclick="switchMainView('explore')">🍽️ Browse Restaurants</button>
-      </div>
+      <nav class="view-switcher" aria-label="Primary">
+        <button id="nav-chat" class="nav-tab active" onclick="switchMainView('chat')">Assistant</button>
+        <button id="nav-explore" class="nav-tab" onclick="switchMainView('explore')">Restaurants</button>
+      </nav>
 
       <div class="topbar-actions">
-        <button class="btn-ghost" onclick="openModal('profile-modal')">⚙️ Profile</button>
-        <button class="btn-ghost" onclick="openGroupModal()">👥 Group Order</button>
-        <button class="btn-ghost" onclick="openMcpModal()">🔌 MCP Connect</button>
-        <button class="btn-ghost danger" onclick="logout()">Sign Out</button>
+        <button class="btn-text" onclick="openGroupModal()">Group Order</button>
+        <button class="btn-text" onclick="openMcpModal()">MCP Setup</button>
+        <button class="btn-text" onclick="openModal('profile-modal')">Profile</button>
+        <button class="btn-outline" onclick="logout()">Sign out</button>
       </div>
     </header>
 
     <main class="workspace">
-      <!-- Left: Genie Chat OR Visual Restaurant Explorer -->
+      <!-- Left: Assistant Chat OR Restaurant Explorer -->
       <section class="main-panel">
-        <!-- VIEW 1: Genie Chat -->
         <div id="view-chat" class="chat-panel">
-          <div id="suggestions-bar" class="suggestions-bar"></div>
+          <!-- Context Bar: Time-of-Day + Live Weather Switcher + Preference Memory -->
+          <div class="context-bar">
+            <div id="suggestions-text" class="context-text">Loading picks for your city…</div>
+            <div class="context-controls">
+              <div class="weather-switch" role="group" aria-label="Weather context">
+                <button class="w-btn active" data-weather="clear" onclick="setWeather('clear', this)">Clear</button>
+                <button class="w-btn" data-weather="rainy" onclick="setWeather('rainy', this)">Rainy</button>
+                <button class="w-btn" data-weather="hot" onclick="setWeather('hot', this)">Warm</button>
+              </div>
+              <button id="suggestion-order-btn" class="btn-subtle" onclick="orderCurrentSuggestion()">Try pick</button>
+            </div>
+          </div>
 
-          <div class="quick-prompts">
-            <button class="chip" onclick="sendQuick('order something spicy under 300 that arrives in 30 minutes')">🌶️
-              Spicy under ₹300 (30m)</button>
-            <button class="chip" onclick="sendQuick('kuch teekha veg dikhao 300 ke andar')">🗣️ Hinglish: Teekha
-              Veg</button>
-            <button class="chip" onclick="sendQuick('get me a light meal under 350')">🥗 Light Meal</button>
-            <button class="chip" onclick="sendQuick('a dessert under 150')">🍨 Dessert under ₹150</button>
-            <button class="chip" onclick="sendQuick('order 10 paneer biryanis for the office')">🎉 Office Bulk
-              (&gt;₹2,000)</button>
-            <button class="chip" onclick="sendQuick('something nice')">🤔 Surprise Me</button>
+          <!-- Quick Starter Row (plus dynamic "Order your usual" when user has past orders) -->
+          <div id="quick-prompts" class="quick-prompts">
+            <button class="prompt-pill" onclick="sendQuick('order something spicy under 300 that arrives in 30 minutes')">Spicy under ₹300 in 30m</button>
+            <button class="prompt-pill" onclick="sendQuick('kuch teekha veg dikhao 300 ke andar')">Hinglish: Teekha veg</button>
+            <button class="prompt-pill" onclick="sendQuick('get me a light meal under 350')">Light meal under ₹350</button>
+            <button class="prompt-pill" onclick="sendQuick('a dessert under 150')">Dessert under ₹150</button>
+            <button class="prompt-pill" onclick="sendQuick('order 10 paneer biryanis for the office')">Office order (10x)</button>
+            <button class="prompt-pill" onclick="sendQuick('something nice')">Surprise me</button>
           </div>
 
           <div id="chat-messages" class="chat-messages"></div>
 
           <form id="chat-form" class="chat-composer" onsubmit="handleSendMessage(event)">
-            <button type="button" id="mic-btn" class="icon-btn" title="Voice Ordering (Speak in English or Hinglish)"
-              onclick="toggleVoiceInput()">🎤</button>
-            <button type="button" id="tts-btn" class="icon-btn" title="Toggle Spoken Replies"
-              onclick="toggleTTS()">🔇</button>
-            <input type="text" id="chat-input"
-              placeholder="What are you craving? Try 'spicy dinner under ₹300' or 'kuch meetha dikhao'..."
-              autocomplete="off" required />
+            <button type="button" id="mic-btn" class="icon-btn" title="Voice input (English or Hinglish)" onclick="toggleVoiceInput()" aria-label="Voice input">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+            </button>
+            <button type="button" id="tts-btn" class="icon-btn" title="Toggle spoken replies" onclick="toggleTTS()" aria-label="Toggle spoken replies">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+            </button>
+            <input
+              type="text"
+              id="chat-input"
+              placeholder="Ask for a dish, cuisine, or budget in English or Hinglish…"
+              autocomplete="off"
+              required
+            />
             <button type="submit" id="send-btn" class="btn-primary">Send</button>
           </form>
         </div>
 
-        <!-- VIEW 2: Visual Restaurant & Menu Explorer -->
+        <!-- Visual Restaurant & Menu Browser -->
         <div id="view-explore" class="explore-panel hidden">
           <div class="explore-toolbar">
-            <input type="text" id="explore-search"
-              placeholder="Search restaurants or dishes (e.g. dosa, biryani, paneer)..." oninput="debouncedExplore()" />
+            <input type="text" id="explore-search" placeholder="Search restaurants or dishes in your city…" oninput="debouncedExplore()" />
             <select id="explore-cuisine" onchange="loadExploreRestaurants()">
-              <option value="">All Cuisines</option>
+              <option value="">All cuisines</option>
               <option>South Indian</option>
               <option>North Indian</option>
               <option>Biryani</option>
@@ -168,34 +175,34 @@
             </select>
             <label class="inline-check">
               <input type="checkbox" id="explore-open-only" checked onchange="loadExploreRestaurants()" />
-              Open now
+              <span>Open now</span>
             </label>
           </div>
           <div id="explore-content" class="explore-content">
-            <p class="muted">Loading restaurants in your city…</p>
+            <p class="muted">Loading restaurants…</p>
           </div>
         </div>
       </section>
 
-      <!-- Right: Live Cart + Live SSE Order Tracker -->
+      <!-- Right Sidebar: Cart & Live Order Tracker -->
       <aside class="side-panel">
         <div class="card">
           <div class="card-header">
-            <h2>🛒 Live Cart</h2>
-            <span id="cart-guardrail-badge" class="pill safe">Guardrails Active</span>
+            <h2>Your Cart</h2>
+            <span id="cart-guardrail-badge" class="tag safe">Guardrails on</span>
           </div>
           <div id="cart-content" class="cart-body">
-            <p class="muted">Your cart is empty. Ask Genie or browse restaurants to add dishes!</p>
+            <p class="muted">Your cart is empty. Ask Genie for recommendations or browse restaurants.</p>
           </div>
         </div>
 
         <div class="card">
           <div class="card-header">
-            <h2>🛵 Live Order Tracker</h2>
-            <span id="sse-status" class="pill">Connecting…</span>
+            <h2>Live Orders</h2>
+            <span id="sse-status" class="tag">Connecting</span>
           </div>
           <div id="orders-content" class="orders-body">
-            <p class="muted">No orders yet. Confirm a preview in chat to watch live status updates.</p>
+            <p class="muted">No active orders yet. Confirm a preview to watch live status updates.</p>
           </div>
         </div>
       </aside>
@@ -213,12 +220,8 @@
         <div class="form-grid">
           <label>City
             <select id="pf-city">
-              <option>Bengaluru</option>
-              <option>Mumbai</option>
-              <option>Delhi</option>
-              <option>Hyderabad</option>
-              <option>Chennai</option>
-              <option>Pune</option>
+              <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
+              <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
             </select>
           </label>
           <label>Diet
@@ -229,36 +232,35 @@
               <option value="nonveg">Non-Veg</option>
             </select>
           </label>
-          <label>Default Budget (₹)<input type="number" id="pf-budget" min="50" /></label>
-          <label>Address<input type="text" id="pf-address" /></label>
+          <label>Default budget (₹)<input type="number" id="pf-budget" min="50" /></label>
+          <label>Delivery address<input type="text" id="pf-address" /></label>
         </div>
-        <label>Blocked Allergens (comma-separated)
+        <label>Blocked allergens (comma-separated)
           <input type="text" id="pf-allergens" placeholder="peanut, shellfish, dairy, egg, gluten, soy, tree_nut" />
         </label>
-        <button type="submit" class="btn-primary full">Save Profile &amp; Update Guardrails</button>
+        <button type="submit" class="btn-primary full">Save changes</button>
       </form>
     </div>
   </div>
 
-  <!-- MCP Connect Modal -->
+  <!-- MCP Setup Modal -->
   <div id="mcp-modal" class="modal hidden">
     <div class="modal-card wide">
       <div class="modal-header">
-        <h3>Connect Any MCP Client (Claude Desktop · Cursor · MCP Inspector)</h3>
+        <h3>Connect via Remote MCP</h3>
         <button class="close-btn" onclick="closeModal('mcp-modal')">×</button>
       </div>
-      <p class="muted">Paste this config into Claude Desktop, Cursor, or MCP Inspector to order with your live Bearer
-        token:</p>
+      <p class="muted">Use this configuration in Claude Desktop, Cursor, or MCP Inspector with your personal Bearer token:</p>
       <pre id="mcp-config-box" class="code-box"></pre>
-      <button class="btn-primary" onclick="copyMcpConfig()">Copy Config JSON</button>
+      <button class="btn-primary" onclick="copyMcpConfig()">Copy configuration</button>
     </div>
   </div>
 
-  <!-- Group Order Modal (Bonus) -->
+  <!-- Group Order Modal -->
   <div id="group-modal" class="modal hidden">
     <div class="modal-card wide">
       <div class="modal-header">
-        <h3>👥 Group Order (Shared Link)</h3>
+        <h3>Group Order</h3>
         <button class="close-btn" onclick="closeModal('group-modal')">×</button>
       </div>
       <div id="group-body"></div>
@@ -267,5 +269,4 @@
 
   <script src="/static/app.js"></script>
 </body>
-
 </html>
