@@ -3,6 +3,8 @@
 > **India AI Open · Round 2 (AI Engineer · Build)**
 > Order food safely from any MCP-capable AI assistant (Claude Desktop, Cursor, MCP Inspector) or Twiggy's own Genie web agent — backed by code-enforced diet, allergen, budget, and prompt-injection guardrails.
 
+**Live App:** https://twiggy-genie-jp3q.onrender.com · **Remote MCP Endpoint:** `https://twiggy-genie-jp3q.onrender.com/mcp`
+
 ---
 
 ## Feature Status
@@ -85,7 +87,7 @@ Use the returned `token` as the `Authorization: Bearer <token>` header against `
 {
   "mcpServers": {
     "twiggy-genie": {
-      "url": "https://<your-live-url>/mcp",
+      "url": "https://twiggy-genie-jp3q.onrender.com/mcp",
       "headers": {
         "Authorization": "Bearer <JWT_BEARER_TOKEN>"
       }
