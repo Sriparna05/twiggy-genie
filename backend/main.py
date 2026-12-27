@@ -74,6 +74,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Mcp-Session-Id"],
 )
 
 
@@ -433,6 +434,27 @@ def api_add_group_cart_item(
     except Exception as exc:
         raise _handle_domain_error(exc)
 
+
+
+@app.get("/api/group-carts/{code}/dishes")
+def api_group_dish_picker(code: str, query: str = "", db: Session = Depends(get_db)):
+    try:
+        gc = commerce.get_group_cart(db, code)
+        return {"dishes": commerce.search_group_dishes(db, gc["city"], query=query)}
+    except Exception as exc:
+        raise _handle_domain_error(exc)
+
+
+@app.post("/api/group-carts/{code}/import")
+def api_import_group_cart(
+    code: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        return commerce.import_group_cart_to_user_cart(db, user, code)
+    except Exception as exc:
+        raise _handle_domain_error(exc)
 
 # --- M3: Mount Remote Streamable HTTP MCP Server at /mcp ---
 app.mount("/mcp", build_mcp_http_app())

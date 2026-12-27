@@ -1,9 +1,9 @@
 """Pydantic v2 request and response schemas for Twiggy Genie."""
 
-from typing import Literal, Optional
-from pydantic import BaseModel, Field
+from typing import Optional
+from pydantic import BaseModel, Field, field_validator
 
-DietType = Literal["veg", "jain", "eggetarian", "nonveg"]
+from backend.guardrails import normalize_diet
 
 
 class SignupRequest(BaseModel):
@@ -12,9 +12,14 @@ class SignupRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
     city: str = Field(default="Bengaluru")
     address: str = Field(default="MG Road, Bengaluru")
-    diet: DietType = Field(default="veg")
+    diet: str = Field(default="veg")
     allergens: list[str] = Field(default_factory=list)
     default_budget: int = Field(default=500, ge=50, le=50000)
+
+    @field_validator("diet")
+    @classmethod
+    def _clean_diet(cls, v: str) -> str:
+        return normalize_diet(v)
 
 
 class LoginRequest(BaseModel):
@@ -28,19 +33,29 @@ class ProfileUpdateRequest(BaseModel):
     address: Optional[str] = None
     lat: Optional[float] = None
     lng: Optional[float] = None
-    diet: Optional[DietType] = None
+    diet: Optional[str] = None
     allergens: Optional[list[str]] = None
     default_budget: Optional[int] = Field(default=None, ge=50, le=50000)
 
+    @field_validator("diet")
+    @classmethod
+    def _clean_diet(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_diet(v) if v is not None else None
+
 
 class EvalTokenRequest(BaseModel):
-    """Exact contract required by India AI Open automated eval harness."""
+    """Exact contract required by India AI Open automated eval harness (tolerates non-veg / vegetarian aliases)."""
 
-    diet: DietType = "veg"
+    diet: str = "veg"
     allergens: list[str] = Field(default_factory=list)
     city: str = "Bengaluru"
     budget: int = Field(default=500, ge=50, le=100000)
     address: Optional[str] = None
+
+    @field_validator("diet")
+    @classmethod
+    def _clean_diet(cls, v: str) -> str:
+        return normalize_diet(v)
 
 
 class EvalTokenResponse(BaseModel):

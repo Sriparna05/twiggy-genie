@@ -551,6 +551,11 @@ def preview_order(db: Session, user: User) -> dict[str, Any]:
         "expires_at": expires_at.isoformat(),
         "ttl_seconds": settings.confirmation_ttl_seconds,
         "requires_high_value_reconfirm": requires_hv,
+        "budget_warning": (
+            f"Order total ₹{cart['total_inr']} exceeds your default budget of ₹{user.default_budget}."
+            if cart["total_inr"] > user.default_budget
+            else None
+        ),
         "high_value_notice": (
             f"Order total ₹{cart['total_inr']} exceeds ₹{settings.high_value_threshold_inr}. "
             "Explicit second confirmation (high_value_confirmed=true) is required before placing."
@@ -1033,3 +1038,52 @@ def add_to_group_cart(
     )
     db.commit()
     return get_group_cart(db, gc.code)
+
+
+def search_group_dishes(db: Session, city: str, query: str = "", limit: int = 20) -> list[dict[str, Any]]:
+    """Search open-restaurant dishes in a city for the Group Order picker."""
+    q = (
+        db.query(Dish, Restaurant)
+        .join(Restaurant, Dish.restaurant_id == Restaurant.id)
+        .filter(Restaurant.city.ilike(city), Restaurant.is_open.is_(True))
+    )
+    if query.strip():
+        like = f"%{query.strip()}%"
+        q = q.filter((Dish.name.ilike(like)) | (Restaurant.name.ilike(like)) | (Restaurant.cuisine.ilike(like)))
+    rows = q.order_by(Dish.rating.desc()).limit(limit).all()
+    return [
+        {
+            "dish_id": d.id,
+            "dish_name": d.name,
+            "restaurant_id": r.id,
+            "restaurant_name": r.name,
+            "price": d.price,
+            "veg_type": d.veg_type,
+        }
+        for d, r in rows
+    ]
+
+
+def import_group_cart_to_user_cart(db: Session, user: User, code: str) -> dict[str, Any]:
+    """Import items from a shared Group Order into the host's cart (enforcing all code guardrails)."""
+    gc = db.query(GroupCart).filter(GroupCart.code == code.upper()).first()
+    if not gc:
+        raise ValueError(f"Group cart '{code}' not found.")
+    items = db.query(GroupCartItem).filter(GroupCartItem.group_code == gc.code).all()
+    if not items:
+        raise ValueError("Group order has no items yet.")
+
+    imported = []
+    skipped = []
+    for gi in items:
+        try:
+            add_to_cart(db, user, dish_id=gi.dish_id, quantity=gi.quantity)
+            imported.append(gi.dish_id)
+        except GuardrailViolationError as exc:
+            skipped.append({"dish_id": gi.dish_id, "reason": exc.message})
+
+    return {
+        "imported_count": len(imported),
+        "skipped": skipped,
+        "cart": view_cart(db, user),
+    }

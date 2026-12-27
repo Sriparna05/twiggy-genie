@@ -295,3 +295,37 @@ def test_group_cart_bonus_flow(client):
     assert added.status_code == 200
     assert len(added.json()["items"]) == 1
     assert added.json()["subtotal_inr"] == 686
+
+
+def test_eval_token_accepts_hyphenated_diet_and_empty_swap_clarifies(client):
+    resp = client.post(
+        "/api/eval/token",
+        json={"diet": "non-veg", "allergens": [], "city": "Bengaluru", "budget": 500},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["profile"]["diet"] == "nonveg"
+    tok = resp.json()["token"]
+
+    # Swapping on an empty cart should ask a clarifying question, not blindly add a dish
+    r = client.post("/api/chat", json={"message": "swap for something less spicy"}, headers=_auth(tok))
+    assert r.status_code == 200
+    assert r.json().get("asked_clarifying") is True
+    assert r.json()["cart"]["empty"] is True
+
+
+def test_group_cart_dish_picker_and_import(client):
+    tok = _eval_token(client, diet="veg", city="Bengaluru")
+    gc = client.post("/api/group-carts", json={"title": "Office Snacks"}, headers=_auth(tok)).json()
+    code = gc["code"]
+
+    dishes = client.get(f"/api/group-carts/{code}/dishes?query=dosa").json()["dishes"]
+    assert len(dishes) > 0
+
+    client.post(
+        f"/api/group-carts/{code}/items",
+        json={"participant_name": "Riya", "dish_id": "D0001", "quantity": 1},
+    )
+    imp = client.post(f"/api/group-carts/{code}/import", headers=_auth(tok))
+    assert imp.status_code == 200
+    assert imp.json()["imported_count"] == 1
+    assert imp.json()["cart"]["item_count"] == 1
